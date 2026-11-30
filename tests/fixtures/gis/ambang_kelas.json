@@ -1,0 +1,49 @@
+{
+  "jarak_sungai_m": {
+    "batas": [
+      100,
+      250,
+      500,
+      1000
+    ],
+    "skor": [
+      5,
+      4,
+      3,
+      2,
+      1
+    ],
+    "aturan": "x < b1 -> 5; b1<=x<b2 -> 4; ...; x >= b4 -> 1"
+  },
+  "elevasi_m": {
+    "batas": [
+      113.3,
+      125.3,
+      139.5,
+      156.7
+    ],
+    "skor": [
+      5,
+      4,
+      3,
+      2,
+      1
+    ],
+    "metode": "Jenks natural breaks, 5 kelas, piksel dalam kecamatan"
+  },
+  "lereng_persen": {
+    "batas": [
+      2,
+      5,
+      8,
+      15
+    ],
+    "skor": [
+      5,
+      4,
+      3,
+      2,
+      1
+    ]
+  }
+}

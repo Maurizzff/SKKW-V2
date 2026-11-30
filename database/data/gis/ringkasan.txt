@@ -1,0 +1,43 @@
+== 2 faktor (jarak, elevasi)
+bobot: jarak=0.667, elevasi=0.333 | lambda_max=2.0000 CI=0.0000 CR=0.0000
+  Gagaksipat   3.937 Tinggi
+  Sawahan      3.928 Tinggi
+  Donohudan    3.476 Sedang
+  Ngesrep      2.998 Sedang
+  Dibal        2.913 Sedang
+  Sindon       2.905 Sedang
+  Pandeyan     2.790 Sedang
+  Manggung     2.566 Sedang
+  Ngargorejo   2.393 Sedang
+  Kismoyoso    2.283 Rendah
+  Giriroto     1.974 Rendah
+  Sobokerto    1.606 Rendah
+== 3 faktor (jarak, elevasi, lereng)
+bobot: jarak=0.539, elevasi=0.297, lereng=0.164 | lambda_max=3.0092 CI=0.0046 CR=0.0079
+  Gagaksipat   3.910 Tinggi
+  Sawahan      3.889 Tinggi
+  Donohudan    3.541 Sedang
+  Ngesrep      3.105 Sedang
+  Dibal        3.096 Sedang
+  Sindon       3.061 Sedang
+  Pandeyan     2.991 Sedang
+  Manggung     2.758 Sedang
+  Ngargorejo   2.634 Sedang
+  Kismoyoso    2.553 Sedang
+  Giriroto     2.284 Rendah
+  Sobokerto    1.869 Rendah
+
+Ambang elevasi (Jenks): [113.3, 125.3, 139.5, 156.7]
+Nilai mentah per desa:
+  Ngargorejo   elev= 139.60 m  lereng= 4.63 %  jarak=  831.6 m  piksel=70700
+  Sobokerto    elev= 145.66 m  lereng= 7.16 %  jarak= 1994.3 m  piksel=70476
+  Gagaksipat   elev= 116.35 m  lereng= 4.77 %  jarak=  226.5 m  piksel=48209
+  Sindon       elev= 118.78 m  lereng= 4.74 %  jarak=  702.4 m  piksel=57871
+  Dibal        elev= 113.13 m  lereng= 4.47 %  jarak=  751.7 m  piksel=41592
+  Donohudan    elev= 108.60 m  lereng= 5.03 %  jarak=  582.5 m  piksel=42070
+  Pandeyan     elev= 105.61 m  lereng= 4.69 %  jarak=  947.4 m  piksel=39218
+  Sawahan      elev= 103.40 m  lereng= 5.29 %  jarak=  332.4 m  piksel=45588
+  Kismoyoso    elev= 110.99 m  lereng= 5.22 %  jarak= 1797.2 m  piksel=62196
+  Manggung     elev= 118.38 m  lereng= 5.33 %  jarak=  930.1 m  piksel=47310
+  Giriroto     elev= 120.71 m  lereng= 5.10 %  jarak= 2481.5 m  piksel=45809
+  Ngesrep      elev= 125.41 m  lereng= 5.18 %  jarak=  637.5 m  piksel=66012

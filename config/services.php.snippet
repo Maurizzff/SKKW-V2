@@ -1,0 +1,23 @@
+// ====================================================================
+// TAMBAHKAN blok berikut ke dalam array return[] pada config/services.php
+// bawaan Laravel
+// ====================================================================
+
+'weather' => [
+    'provider' => env('WEATHER_PROVIDER', 'openweather'),
+    'openweather_key' => env('OPENWEATHER_API_KEY'),
+    'bmkg_area_codes' => [
+        'ngargorejo' => env('BMKG_CODE_NGARGOREJO'),
+        'sobokerto' => env('BMKG_CODE_SOBOKERTO'),
+        'ngesrep' => env('BMKG_CODE_NGESREP'),
+        'gagaksipat' => env('BMKG_CODE_GAGAKSIPAT'),
+        'donohudan' => env('BMKG_CODE_DONOHUDAN'),
+        'sawahan' => env('BMKG_CODE_SAWAHAN'),
+        'pandeyan' => env('BMKG_CODE_PANDEYAN'),
+        'kismoyoso' => env('BMKG_CODE_KISMOYOSO'),
+        'dibal' => env('BMKG_CODE_DIBAL'),
+        'sindon' => env('BMKG_CODE_SINDON'),
+        'manggung' => env('BMKG_CODE_MANGGUNG'),
+        'giriroto' => env('BMKG_CODE_GIRIROTO'),
+    ],
+],

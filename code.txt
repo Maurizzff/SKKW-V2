@@ -1,0 +1,800 @@
+# Alur Lengkap & Penjelasan Kode — Aplikasi Warga SKKW Ngemplak
+ 
+Dokumen ini merangkum **seluruh pengembangan aplikasi warga SKKW** yang dikerjakan bersama Claude Code di folder `D:\mobile\skkw-login-demo\apk_warga`, mulai 27 September sampai 9 Oktober 2026, ditambah penjelasan kode versi terbaru.
+ 
+- Bagian A: kronologi prompt dan hasilnya.
+- Bagian B–C: cara menjalankan aplikasi dan arsitekturnya.
+- Bagian D–E: alur fitur dan penjelasan kode per file.
+- Bagian F–G: sisi backend Laravel, ringkasan endpoint, dan catatan lanjutan.
+> Dokumen pendukung yang sudah ada: [CATATAN_PENGEMBANGAN.md](../CATATAN_PENGEMBANGAN.md) (troubleshooting koneksi & disk) dan [PENJELASAN_SISTEM.md](PENJELASAN_SISTEM.md) (penjelasan per fungsi versi 5 Oktober). Dokumen ini adalah versi terbaru yang sudah memuat perubahan 8–9 Oktober.
+ 
+**SKKW** = Sistem Keamanan dan Kewaspadaan Wilayah, Kecamatan Ngemplak, Kabupaten Boyolali.
+ 
+| Komponen | Lokasi | Teknologi |
+|---|---|---|
+| Aplikasi warga (mobile) | `D:\mobile\skkw-login-demo\apk_warga` | Flutter (Dart ^3.11.5) |
+| Web admin + API (server) | `C:\Aplikasi_SKKW\skkw-ngemplak` | Laravel + Sanctum |
+| Database | MySQL (XAMPP/Laragon) | — |
+ 
+---
+ 
+## Daftar isi
+ 
+- [A. Kronologi pengembangan (dari prompt)](#a-kronologi-pengembangan-dari-prompt)
+- [B. Cara menjalankan](#b-cara-menjalankan)
+- [C. Arsitektur](#c-arsitektur)
+- [D. Alur setiap fitur](#d-alur-setiap-fitur)
+- [E. Penjelasan kode per file](#e-penjelasan-kode-per-file)
+- [F. Sisi backend Laravel yang berhubungan](#f-sisi-backend-laravel-yang-berhubungan)
+- [G. Ringkasan endpoint, penyimpanan lokal, dan test](#g-ringkasan-endpoint-penyimpanan-lokal-dan-test)
+- [H. Catatan & pekerjaan lanjutan](#h-catatan--pekerjaan-lanjutan)
+---
+ 
+## A. Kronologi pengembangan (dari prompt)
+ 
+### Sesi 1 — 27 September 2026: membuat aplikasi & membuatnya bisa login
+ 
+| # | Prompt | Yang dikerjakan / jawaban |
+|---|---|---|
+| 1 | "buatkan aplikasi mobile" | Membuat seluruh struktur `lib/` (core, models, services, widgets, 14 layar) berdasarkan desain SKKW: Splash, Masuk, Beranda, Peta Risiko, Buat Laporan, Laporan Terkirim, Status Laporan, SOS Konfirmasi, SOS Aktif, Notifikasi, Profil, Survei. Backend diberi endpoint login `POST /api/v1/login`, `GET /api/v1/me`, `POST /api/v1/logout` (Sanctum) dan seeder akun demo `MasyarakatDemoSeeder`. |
+| 2 | "bagaimana cara loginnya" | Langkah menyiapkan backend (`php artisan install:api`, migrate, seeder), menjalankan `php artisan serve`, dan akun demo (`081234560001` / `warga12345`). |
+| 3 | Error `The system cannot find the file specified` | `<IP-laptop>` hanya contoh; tanda `<` dibaca Windows sebagai pembacaan file. Ganti dengan IP asli. |
+| 4 | "Tidak dapat terhubung ke server" | Penyebab: server mati, alamat salah (`10.0.2.2` di Chrome), firewall, CORS. `config.dart` diperbaiki agar web/Windows otomatis memakai `localhost`. |
+| 5 | Urutan langkah agar bisa login & melihat dashboard | Urutan: nyalakan MySQL → Terminal 1 `php artisan serve --host=0.0.0.0 --port=8000` → Terminal 2 `flutter run -d chrome`. |
+| 6 | Error `There is not enough space on the disk` | Drive C penuh walau project di D, karena Flutter menulis ke `%TEMP%`, Pub cache, dan Gradle di C. Solusi: pindahkan `TEMP`, `TMP`, `PUB_CACHE`, `GRADLE_USER_HOME` ke drive D. |
+| 7 | "kenapa harus menjalankan 2 program?" | Flutter hanya tampilan (klien); data, logika, dan RSI ada di Laravel + MySQL (server). |
+| 8 | "kenapa Laravel bisa jadi server mobile?" + versi bahasa Gen Z | Laravel berbicara HTTP dan menjawab JSON lewat `routes/api.php`; login memakai token Sanctum. |
+| 9 | "buatkan chat ini menjadi file md" | Hasilnya [CATATAN_PENGEMBANGAN.md](../CATATAN_PENGEMBANGAN.md). |
+ 
+### Sesi 2 — 3–4 Oktober 2026: foto bukti, Android, daftar akun
+ 
+| # | Prompt | Yang dikerjakan / jawaban |
+|---|---|---|
+| 1 | Tambah fitur upload foto bukti di Buat Laporan | Paket `image_picker`; maksimal 5 foto (kamera/galeri), maks. 4 MB per foto, dikirim `multipart/form-data` sebagai `photos[]`. Backend: migrasi `add_photos_to_community_reports`, validasi `photos.*`, foto disimpan di disk `public`. |
+| 2–5 | Menjalankan di Android, error "Unable to locate Android SDK" | Memasang Android SDK di `D:\Android`, `flutter config --android-sdk`, menerima lisensi. |
+| 6 | Login di Android gagal "tidak dapat terhubung ke server" | Android memakai `http://127.0.0.1:8000/api` + `adb reverse tcp:8000 tcp:8000` (port HP diteruskan ke laptop lewat USB). Ditambah izin `INTERNET` dan `usesCleartextTraffic`. |
+| 7 | Foto tidak tampil di web admin ("Not Found … Apache") | Perlu `php artisan storage:link` dan URL foto mengikuti `APP_URL` server Laravel. |
+| 8 | Tambah fitur daftar akun warga | Layar `daftar_screen.dart` + `AuthService.register()` + endpoint `POST /api/v1/register` (langsung login, batas 5 per menit). |
+| 9 | Dropdown desa di form daftar error koneksi | Sama dengan poin 6: daftar desa diambil dari `/public/peta`, jadi butuh koneksi ke server. |
+| 10 | "buat agar cukup mengetik `flutter run`" | Tugas Gradle `adbReverse` di `android/app/build.gradle.kts` menjalankan `adb reverse` otomatis setiap build debug. Alamat server dipilih otomatis per platform di `config.dart`. |
+| 11 | Bagaimana agar jalan tanpa kabel? | Pakai Wi-Fi yang sama + `--dart-define=API_URL=http://<IP laptop>:8000/api`, atau hosting backend. |
+| 12–13 | Hosting gratis untuk Laravel + MySQL; dulu pernah deploy "di Firebase" | Firebase Hosting hanya untuk file statis, tidak bisa menjalankan PHP/MySQL. Kemungkinan proyek lama memakai Firebase Hosting + Cloud Run (Docker) dengan MySQL di tempat lain (butuh paket Blaze). Hosting gratis model cPanel (InfinityFree) memblokir aplikasi Android. Pilihan yang bisa dipakai: Cloudflare Tunnel (laptop tetap menyala), Oracle Cloud Always Free (VPS), Railway/DigitalOcean (kredit uji coba). Setelah dihosting, APK di-build ulang dengan `API_URL` domain tersebut. |
+| 14 | Error `ADB exited with exit code 1` + error koneksi lagi | HP Samsung SM A165F punya profil tambahan (Secure Folder/Dual Messenger, `user 150`) yang membuat instalasi lewat `flutter run` gagal; `adb install` langsung berhasil. Error koneksi muncul karena HP tersambung ulang sehingga `adb reverse` hilang; jalankan lagi `adb reverse tcp:8000 tcp:8000`. |
+| 15 | `/create_design_system_rules` (Figma) | Hasilnya [CLAUDE.md](../CLAUDE.md): aturan token warna, tipografi, komponen, ikon, dan bahasa. |
+ 
+### Sesi 3 — 5 Oktober 2026: penjelasan sistem & SOS
+ 
+| Prompt | Hasil |
+|---|---|
+| "berikan penjelasan lengkap tentang sistem ini, fokus fungsi per file dan codingan" | [PENJELASAN_SISTEM.md](PENJELASAN_SISTEM.md) |
+| "kenapa SOS ketika diklik langsung otomatis mengirim laporan" | Dijelaskan di [D.5 SOS](#d5-sos-darurat): disengaja, ada hitung mundur 3 detik yang bisa dibatalkan. |
+ 
+### Sesi 4 — 8–9 Oktober 2026: lokasi Ngemplak, peta darurat, urgensi
+ 
+| # | Prompt | Yang dikerjakan |
+|---|---|---|
+| 1 | Hapus dropdown desa lokasi; ganti pertanyaan "Apakah Anda berada di wilayah Ngemplak?" (Ya = GPS, Tidak = alamat manual) | Form Buat Laporan diubah; field `di_wilayah_ngemplak` dan `address` dikirim ke server. Backend menentukan desa dari GPS bila "Ya", dan mewajibkan alamat + desa bila "Tidak". |
+| 2–3 | "Saya sudah di Ngemplak tapi muncul peringatan di luar wilayah" (masih memakai laptop) | Lokasi di laptop/Chrome berasal dari IP/Wi-Fi sehingga bisa meleset jauh. `ambilLokasi(izinkanPosisiTerakhir: false)` agar form tidak memakai posisi lama, dan pesan error menampilkan koordinat yang terbaca. |
+| 4 | "Periksa batas koordinat semua desa Ngemplak (saya di Donohudan)" | Batas kecamatan & 12 desa diganti data resmi OpenStreetMap (relation 9678191) di `database/data/ngemplak_boundaries.json` + migrasi `2026_10_09_000001_update_region_boundaries_from_osm`. Pengecekan titik memakai algoritme *ray casting* yang sama di Flutter (`titikDalamPoligon`) dan Laravel (`WilayahService`). |
+| 5 | Peta GIS warga harus menampilkan area darurat seperti web admin | `StatusDaruratService` di backend menghitung kejadian keparahan tinggi & SOS aktif 24 jam per desa; `/public/peta` mengirim `darurat: {kejadian, sos}`. Peta warga mewarnai desa merah, menampilkan banner "Area darurat", dan legenda "Darurat (24 jam)". |
+| 6 | Tingkat urgensi hanya "Normal" dan "Darurat" (hapus "Segera") | `_urgensi = ['Darurat', 'Normal']`; estimasi respons di Laporan Terkirim tinggal dua kasus. |
+ 
+---
+ 
+## B. Cara menjalankan
+ 
+### Setiap kali mencoba
+ 
+1. Nyalakan MySQL (XAMPP/Laragon).
+2. Terminal 1, biarkan terbuka:
+   ```
+   cd C:\Aplikasi_SKKW\skkw-ngemplak
+   php artisan serve --host=0.0.0.0 --port=8000
+   ```
+3. Terminal 2:
+   ```
+   cd D:\mobile\skkw-login-demo\apk_warga
+   flutter run            # HP Android via kabel USB (adb reverse otomatis)
+   flutter run -d chrome  # atau di Chrome
+   ```
+ 
+### Alamat server per platform (`lib/core/config.dart`)
+ 
+| Menjalankan di | Alamat | Catatan |
+|---|---|---|
+| Chrome / Windows | `http://localhost:8000/api` | Server di laptop yang sama |
+| HP Android via USB / emulator | `http://127.0.0.1:8000/api` | Diteruskan oleh `adb reverse`, otomatis setiap build debug |
+| HP lewat Wi-Fi (tanpa kabel) | `--dart-define=API_URL=http://<IP-laptop>:8000/api` | Laravel wajib `--host=0.0.0.0`, firewall port 8000 dibuka |
+| Backend sudah dihosting | `flutter build apk --dart-define=API_URL=https://domain/api` | Laptop tidak perlu menyala |
+ 
+### Akun demo (kata sandi `warga12345`)
+ 
+| Nama | No. HP | Desa |
+|---|---|---|
+| Rina Kusumawati | 081234560001 | Sobokerto |
+| Budi Hartono | 081234560002 | Donohudan |
+| Sri Wahyuni | 081234560003 | Ngargorejo |
+ 
+### Menguji dari luar Ngemplak
+ 
+Laporan "Ya" dan SOS ditolak bila GPS di luar Kecamatan Ngemplak. Untuk pengujian dari luar wilayah, set `WILAYAH_VALIDASI_LOKASI=false` di `.env` Laravel lalu restart server. Kembalikan ke `true` setelah selesai.
+ 
+### Verifikasi kode
+ 
+```
+flutter analyze   # harus bersih
+flutter test      # 5 test
+```
+ 
+---
+ 
+## C. Arsitektur
+ 
+### Klien–server
+ 
+```
+Aplikasi Flutter (HP)  ──HTTP request──►  Laravel API  ──Eloquent──►  MySQL
+  tampilan + state       ◄──JSON──────     validasi, RSI,               data
+                                          WilayahService, Sanctum
+                                                │
+                                   Web admin (Polsek/Damkar/Kecamatan)
+                                   membaca database yang sama
+```
+ 
+Satu backend melayani dua klien. Laporan dan SOS dari aplikasi warga langsung muncul di dashboard web admin.
+ 
+### Lapisan di dalam aplikasi
+ 
+```
+screens/  ──memanggil──►  services/  ──memakai──►  core/api_client (Dio)  ──HTTP──►  Laravel
+   │                          │
+   │ memakai                  │ mengubah JSON menjadi
+   ▼                          ▼
+widgets/, core/theme,      models/
+core/utils
+```
+ 
+Aturan lapisan:
+- Layar **tidak pernah** memanggil `dio` langsung; selalu lewat service.
+- Service tidak tahu soal UI; hanya mengembalikan model atau melempar error.
+- Model hanya berisi data + `fromJson`/`toJson`.
+- `ApiClient` dan semua service adalah **singleton** (`NamaKelas.instance`).
+### State management
+ 
+Tidak memakai Provider/Bloc/Riverpod:
+- `setState` untuk state lokal layar.
+- `ValueNotifier<AppUser?>` di `AuthService.user` untuk state user global, didengarkan dengan `ValueListenableBuilder`.
+- `FutureBuilder` untuk data yang dimuat dari API (Future disimpan di state, bukan dibuat di `build`).
+### Struktur folder
+ 
+```
+lib/
+├── main.dart                     # MaterialApp, route, locale id_ID, redirect 401
+├── core/
+│   ├── config.dart               # base URL per platform
+│   ├── api_client.dart           # Dio + token Bearer + terjemahan error
+│   ├── theme.dart                # SkkwColors, skala RSI, ThemeData
+│   └── utils.dart                # angka, tanggal, GPS, point-in-polygon, 112, snackbar
+├── models/
+│   ├── user.dart                 # AppUser, UserRegion
+│   ├── region.dart               # Region (+ status darurat), Landmark, MapData
+│   └── report.dart               # ReportStatus, JenisLaporan, PublicReport, MyReport, JenisSos
+├── services/
+│   ├── auth_service.dart         # login, register, me, logout
+│   ├── map_service.dart          # data peta (cache memori)
+│   ├── report_service.dart       # kirim/lacak laporan, "Laporan Saya" lokal
+│   └── sos_service.dart          # kirim SOS, kirim survei
+├── widgets/
+│   ├── common.dart               # Pill, RiskPill, StatusPill, SectionLabel, ErrorView, EmptyView, IconBox
+│   └── brand.dart                # BrandMark (logo)
+└── screens/                      # satu layar per file
+test/
+├── widget_test.dart              # skala RSI, Region.fromJson, status laporan
+└── wilayah_test.dart             # titikDalamPoligon
+android/app/build.gradle.kts      # tugas adbReverse otomatis
+```
+ 
+### Peta navigasi
+ 
+```
+SplashScreen ('/')
+ ├── token valid ─────────────► HomeShell ('/home')
+ └── tanpa token / 401 / 403 ─► LoginScreen ('/login')
+                                  └── push ► DaftarScreen ──(sukses)──► '/home'
+ 
+HomeShell (NavigationBar 5 item + IndexedStack)
+ ├── [0] Beranda ── push ► BuatLaporan ── pushReplacement ► LaporanTerkirim
+ │               └─ push ► Notifikasi
+ ├── [1] Peta Risiko
+ ├── [2] SOS ── push fullscreenDialog ► SosKonfirmasi ── pushReplacement ► SosAktif
+ ├── [3] Status Laporan ── push ► BuatLaporan
+ └── [4] Profil ── push ► Survei
+               └─ Keluar ► '/login'
+```
+ 
+---
+ 
+## D. Alur setiap fitur
+ 
+### D.1 Membuka aplikasi (Splash)
+ 
+1. `main()` memuat format tanggal `id_ID` dan memasang callback 401.
+2. `SplashScreen._check()` memanggil `AuthService.me()`.
+3. Tidak ada token → `/login`. Token valid → `/home`. Server membalas 401/403 → `/login`. Server tidak terjangkau → pesan + tombol "Coba lagi".
+### D.2 Masuk & daftar
+ 
+```
+LoginScreen ── POST /v1/login {login, password, device_name}
+             ◄─ {token, user}
+AuthService._saveSession: simpan token (secure storage) → user.value = AppUser → ke /home
+```
+- `login` boleh nomor HP atau email.
+- Daftar: `POST /v1/register` dengan nama, HP (dinormalisasi `+62…` → `08…`), email opsional, desa tempat tinggal, kata sandi. Server langsung mengembalikan token, jadi pengguna otomatis masuk.
+- Setiap request berikutnya membawa `Authorization: Bearer <token>` lewat interceptor Dio.
+### D.3 Buat laporan (versi terbaru)
+ 
+```
+initState: muat daftar desa + ambil GPS (berjalan bersamaan)
+  │
+Pengguna mengisi: jenis kejadian, urgensi (Darurat/Normal), judul, kronologi, foto (≤5)
+  │
+"Apakah Anda berada di wilayah Ngemplak?"
+  ├── Ya    → GPS wajib; aplikasi cek titik di dalam poligon desa Ngemplak
+  │           → kirim latitude/longitude; desa ditentukan SERVER dari GPS
+  └── Tidak → isi alamat manual (≥10 karakter) + pilih desa lokasi kejadian
+              → kirim address + region_id; GPS tidak dikirim
+  │
+ReportService.submit → POST /public/laporan (multipart, foto photos[])
+  │                     body diawali "[Urgensi: Darurat] …"
+  ▼
+Server memvalidasi ulang (DalamKecamatanNgemplak), menyimpan foto,
+klasifikasi sentimen & prioritas, membuat tracking_code
+  │
+Aplikasi menyimpan kode ke "Laporan Saya" (lokal) → LaporanTerkirimScreen
+```
+ 
+### D.4 Status laporan
+ 
+Backend belum punya endpoint "laporan saya", jadi aplikasi menyimpan kode lacak di HP (`my_reports`). Saat tab Laporan dibuka:
+1. Data lokal langsung tampil.
+2. Setiap kode dilacak ke `GET /public/laporan/lacak/{kode}` untuk status terbaru.
+3. Status backend dipetakan ke 4 label: Terkirim, Diproses, Selesai, Ditolak.
+Tombol "Lacak dengan ID" menambahkan laporan dari kode yang diketik (misalnya dari HP lain).
+ 
+### D.5 SOS darurat
+ 
+**Kenapa langsung terkirim saat tombol SOS ditekan?** Karena dalam keadaan darurat pengguna mungkin tidak sempat menekan tombol lagi. Pengamannya adalah hitung mundur 3 detik:
+ 
+```
+Tekan SOS ─► SosKonfirmasi: hitung mundur 3 → 2 → 1 (getar setiap detik)
+               ├── "Batalkan"        → tidak ada yang dikirim
+               ├── ganti jenis       → hitungan diulang dari 3
+               ├── "Kirim sekarang"  → langsung kirim
+               └── waktu habis       → kirim otomatis
+                        │
+                        ▼
+                ambil GPS saat itu → POST /public/sos
+                (kategori, lat/lng, desa, nama & HP pelapor)
+                        ├── sukses → SosAktif (stopwatch, lokasi, langkah respons)
+                        └── gagal  → pesan error + "Coba kirim lagi"
+```
+ 
+Server juga menolak SOS yang GPS-nya di luar Kecamatan Ngemplak.
+ 
+### D.6 Peta risiko & area darurat
+ 
+1. `MapService.load()` → `GET /public/peta` → daftar desa (poligon, skor RSI, faktor dominan, `darurat`) dan fasilitas umum.
+2. Setiap desa digambar sebagai poligon:
+   - **Darurat** (ada kejadian keparahan tinggi atau SOS aktif 24 jam terakhir) → merah 50%, garis merah tebal 3.5, label "⚠ Nama".
+   - Biasa → warna skala RSI 32%; desa pengguna diberi garis navy.
+3. Banner merah di atas peta menyebut nama desa yang sedang darurat.
+4. Ketuk desa → bottom sheet: skor RSI, jumlah kejadian/SOS darurat, faktor dominan, petunjuk arah.
+### D.7 Beranda, notifikasi, profil, survei
+ 
+- **Beranda:** salam + desa, kartu RSI desa, banner peringatan bila skor ≥ 65, kartu SOS, pintasan, 8 kejadian terkini (`/public/laporan`). Tarik ke bawah memperbarui laporan dan `me()`.
+- **Notifikasi:** disusun di aplikasi dari RSI desa pengguna (peringatan dini bila ≥ 65) + status "Laporan Saya".
+- **Profil:** data akun, pengaturan notifikasi & izin lokasi, survei, tentang aplikasi, keluar.
+- **Survei:** 4 slider (0–100) + komentar → `POST /public/survei`.
+---
+ 
+## E. Penjelasan kode per file
+ 
+### E.1 `main.dart`
+ 
+```dart
+final navigatorKey = GlobalKey<NavigatorState>();
+```
+Kunci Navigator global agar kode tanpa `BuildContext` (interceptor HTTP) tetap bisa pindah layar.
+ 
+```dart
+ApiClient.instance.onUnauthorized = () {
+  AuthService.instance.user.value = null;
+  navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (_) => false);
+};
+```
+Saat server membalas 401, user global dikosongkan, seluruh tumpukan layar dibuang, lalu layar Masuk ditampilkan. Callback dipasang di `main` agar `ApiClient` tidak bergantung pada UI.
+ 
+`MaterialApp` memakai `buildSkkwTheme()`, locale `id_ID` (teks bawaan Material berbahasa Indonesia), dan hanya 3 route bernama: `/`, `/login`, `/home`. Layar lain dibuka dengan `Navigator.push`.
+ 
+### E.2 `core/config.dart`
+ 
+```dart
+static const _override = String.fromEnvironment('API_URL');
+ 
+static String get baseUrl {
+  if (_override.isNotEmpty) return _override;
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) return 'http://127.0.0.1:8000/api';
+  return 'http://localhost:8000/api';
+}
+```
+Prioritas: `--dart-define=API_URL` → Android (`127.0.0.1` via `adb reverse`) → web/Windows (`localhost`). `kIsWeb` dicek dulu karena Chrome di HP bisa melaporkan platform "android".
+ 
+`appPackage` dipakai sebagai `userAgentPackageName` peta; server tile OpenStreetMap mewajibkannya.
+ 
+### E.3 `core/api_client.dart`
+ 
+- **Singleton** dengan konstruktor privat `ApiClient._()`; semua service berbagi satu `Dio` dan satu `FlutterSecureStorage`.
+- `BaseOptions`: `baseUrl`, timeout koneksi 10 detik, terima 15 detik, header `Accept: application/json`. Header ini penting: tanpa itu Laravel membalas error validasi berupa redirect HTML, bukan JSON 422.
+- **Interceptor `onRequest`:** membaca `token` dari storage dan menambahkan `Authorization: Bearer …` ke setiap request.
+- **Interceptor `onError`:** bila 401 dan bukan request `/login`, token dihapus lalu `onUnauthorized` dipanggil. Pengecualian `/login` agar salah kata sandi tidak dianggap sesi kedaluwarsa.
+- **`errorMessage(e)`:** urutan terjemahan error menjadi kalimat:
+  1. `errors` validasi Laravel (422) → pesan pertama,
+  2. `message` dari server,
+  3. 429 → "Terlalu banyak permintaan…",
+  4. gagal koneksi/timeout → "Tidak dapat terhubung ke server…",
+  5. selain itu → "Terjadi kesalahan. Coba lagi."
+### E.4 `core/theme.dart`
+ 
+- **`SkkwColors`**: token warna (navy900/700/500/100, amber500/100, sos, ink, inkMuted, line, ground, surface) + warna skala risiko.
+- **`riskColor` / `riskLabel` / `riskPill(score)`**: ambang ≥85 Kritis, ≥65 Tinggi, ≥40 Sedang, sisanya Aman. `riskPill` mengembalikan *record* `(latar, teks)`.
+- **`monoStyle()`**: JetBrains Mono untuk angka, koordinat, kode lacak.
+- **`buildSkkwTheme()`**: `ColorScheme.fromSeed(navy700)`, tipografi Plus Jakarta Sans (headlineMedium 28/800, titleLarge 20/700, titleMedium 16/700, body 15/500, bodySmall 13/500, labelSmall 11/700), AppBar navy900 elevasi 0, Card border `line` radius 16, tombol tinggi 52 radius 14, input border 1.5, NavigationBar putih dengan indikator navy100. Karena itu layar cukup menulis `ElevatedButton(...)` tanpa gaya tambahan.
+### E.5 `core/utils.dart`
+ 
+| Fungsi | Kerja |
+|---|---|
+| `toDouble`, `toDoubleOrNull`, `toInt` | Laravel sering mengirim decimal sebagai string (`"-7.531"`). Semua nilai di-`toString()` lalu di-parse, jadi int/double/string tertangani. `toInt` membulatkan dan jatuh ke 0 bila tidak valid. |
+| `telepon112()` | Membuka aplikasi telepon dengan `tel:112`. |
+| `bukaArah(lat, lng)` | Membuka rute Google Maps di aplikasi eksternal. |
+| `parseDate`, `formatTanggal`, `waktuRelatif` | UTC → waktu lokal; format `5 Okt 2026, 14.30`; "5 menit lalu"/"2 hari lalu", lebih dari seminggu kembali ke tanggal. |
+| `titikDalamPoligon(titik, poligon)` | **Baru (9 Okt).** Algoritme *ray casting*, sama dengan `WilayahService` di Laravel. |
+| `ambilLokasi({izinkanPosisiTerakhir})` | Cek GPS aktif → cek/minta izin → posisi akurasi tinggi maks. 15 detik. Bila gagal, pakai posisi terakhir **hanya jika** `izinkanPosisiTerakhir` true. |
+| `showSnack(context, msg, error:)` | Menutup snackbar lama lalu menampilkan yang baru; merah bila error. |
+ 
+**Cara kerja `titikDalamPoligon`:** tarik garis horizontal dari titik ke kanan, lalu hitung berapa kali garis itu memotong sisi poligon. Ganjil = di dalam, genap = di luar.
+ 
+```dart
+for (var i = 0, j = poligon.length - 1; i < poligon.length; j = i++) {
+  final a = poligon[i];
+  final b = poligon[j];
+  if ((a.latitude > titik.latitude) != (b.latitude > titik.latitude) &&   // sisi a–b melintasi lintang titik
+      titik.longitude < (b.longitude - a.longitude) * (titik.latitude - a.latitude)
+                        / (b.latitude - a.latitude) + a.longitude) {       // perpotongan ada di kanan titik
+    di = !di;
+  }
+}
+```
+ 
+**Kenapa `izinkanPosisiTerakhir: false` di form laporan?** Saat diuji, posisi terakhir yang tersimpan bisa berasal dari tempat sebelumnya, sehingga laporan dianggap di luar Ngemplak padahal pengguna sudah di dalam. Peta dan SOS tetap memakai posisi terakhir sebagai cadangan, karena lokasi kasar lebih baik daripada gagal.
+ 
+Fungsi yang gagal melempar **String** siap tampil. Pola di layar: `e is String ? e : ApiClient.errorMessage(e)`.
+ 
+### E.6 `models/user.dart`
+ 
+- **`UserRegion`**: `id`, `name`, `riskScore`, `riskStatus` (lowercase) — desa tempat tinggal dari `/v1/me`.
+- **`AppUser`**: `id`, `name`, `phone`, `email`, `region`. Getter `initials` mengambil huruf pertama dua kata pertama nama ("Budi Hartono" → "BH") untuk avatar.
+- `j['region'] is Map ? … : null` karena akun bisa tanpa desa. `Map<String, dynamic>.from(...)` dibutuhkan karena JSON Dio bertipe `Map<dynamic, dynamic>`.
+### E.7 `models/region.dart`
+ 
+```dart
+final int daruratKejadian;
+final int daruratSos;
+bool get darurat => daruratKejadian + daruratSos > 0;
+```
+**Baru (9 Okt).** Jumlah kejadian keparahan tinggi dan SOS aktif 24 jam terakhir dari backend. Desa dianggap darurat bila salah satunya > 0.
+ 
+`Region.fromJson`:
+- `boundary` dari backend berformat `[[lat, lng], …]` (**bukan** GeoJSON yang `[lng, lat]`). Titik rusak dilewati.
+- `darurat` bisa `null` (desa aman) atau `{kejadian, sos}`; bila bukan Map dipakai map kosong sehingga jumlahnya 0.
+- `center` dari kolom `latitude`/`longitude`.
+`Landmark` = fasilitas umum (nama, kategori teks bebas, titik, deskripsi). `MapData` = wadah `regions` + `landmarks`.
+ 
+### E.8 `models/report.dart`
+ 
+- **`ReportStatus`**: 4 status tampilan `const` (Terkirim, Diproses, Selesai, Ditolak) dengan warna latar/teks. `from(s)` memetakan istilah backend: `assigned/diproses/processing` → Diproses, `resolved/selesai/done` → Selesai, `rejected/ditolak/palsu` → Ditolak, lainnya (termasuk `pending`) → Terkirim.
+- **`JenisLaporan`**: memisahkan label UI dan nilai backend — Kriminalitas, Kebakaran, Bencana alam → `Bencana`, Fasilitas umum → `Infrastruktur`. `iconFor(category)` mencocokkan potongan kata.
+- **`PublicReport`**: laporan publik di Beranda; `region` bisa object atau string.
+- **`MyReport`**: laporan milik pengguna yang disimpan di HP; `status` tidak `final` agar bisa diperbarui; punya `toJson`/`fromJson`.
+- **`JenisSos`**: Kejahatan (`kriminal`), Kebakaran, Medis, Bencana dengan ikon terisi.
+### E.9 `services/auth_service.dart`
+ 
+| Method | Kerja |
+|---|---|
+| `user` | `ValueNotifier<AppUser?>`; `null` = belum masuk. |
+| `login(login, password)` | `POST /v1/login`; `trim()` hanya pada login, tidak pada kata sandi. |
+| `register({...})` | `POST /v1/register`; email hanya dikirim bila diisi (*collection if*); `password_confirmation` = password untuk aturan `confirmed` Laravel. |
+| `_saveSession(data)` | Simpan token → parse user → `user.value = u`. Dipakai login & register. |
+| `hasToken()` / `me()` | Tanpa token tidak mengirim request. Dengan token → `GET /v1/me` untuk data & RSI terbaru. |
+| `logout()` | `POST /v1/logout`; bila gagal (offline) tetap menghapus token lokal di `finally`. |
+ 
+### E.10 `services/map_service.dart`
+ 
+```dart
+Future<MapData> load({bool refresh = false}) async {
+  if (_cache != null && !refresh) return _cache!;
+  final res = await ApiClient.instance.dio.get('/public/peta');
+  ...
+  return _cache = MapData(regions, landmarks);
+}
+```
+Cache di memori: Daftar, Buat Laporan, dan Peta memanggil `load()`, tapi hanya satu request jaringan. Tombol muat ulang di Peta memakai `refresh: true`. Desa diurutkan abjad.
+ 
+### E.11 `services/report_service.dart`
+ 
+**`submit(...)` (versi terbaru):**
+ 
+```dart
+final form = FormData.fromMap({
+  'di_wilayah_ngemplak': diWilayahNgemplak ? 'ya' : 'tidak',
+  'region_id': ?regionId,
+  'address': ?address,
+  'title': title,
+  'body': body,
+  'category': category,
+  'reporter_name': ?reporterName,
+  'latitude': ?latitude,
+  'longitude': ?longitude,
+});
+for (final p in photos) {
+  form.files.add(MapEntry('photos[]', MultipartFile.fromBytes(await p.readAsBytes(), filename: p.name)));
+}
+```
+- `FormData` = `multipart/form-data`, wajib untuk upload file.
+- `'key': ?value` (*null-aware map entry*, Dart 3.8+): key tidak dikirim bila nilainya null. Jadi "Ya" tidak mengirim `address`/`region_id`; "Tidak" tidak mengirim koordinat; anonim tidak mengirim nama.
+- `di_wilayah_ngemplak` dikirim sebagai teks `ya`/`tidak` karena multipart tidak punya tipe boolean.
+- `photos[]` dibaca Laravel sebagai array. `fromBytes` dipakai agar jalan juga di web (tidak ada path file).
+- `sendTimeout` 60 detik karena upload 5 foto bisa lama.
+- Kode lacak (`tracking_code`) disimpan ke "Laporan Saya" lalu dikembalikan.
+| Method lain | Kerja |
+|---|---|
+| `publicReports()` | `GET /public/laporan`; mendukung respons `{data: [...]}` atau array langsung. |
+| `track(code)` | `GET /public/laporan/lacak/{kode}`; 404 → `null`, error lain diteruskan. |
+| `myReports()` | Baca JSON `my_reports` dari storage, urut terbaru. |
+| `refreshMyReports()` | Lacak setiap kode; satu yang gagal tidak menghentikan yang lain. |
+| `addByCode(code)` | Lacak kode; bila ada, tambahkan ke daftar lokal; bila tidak, lempar `'Kode laporan tidak ditemukan.'`. |
+| `_saveMine` / `_writeAll` | Hapus duplikat kode, sisipkan di depan, simpan ulang. |
+ 
+### E.12 `services/sos_service.dart`
+ 
+- `send(...)` → `POST /public/sos` dengan JSON: `category`, `latitude`, `longitude` (wajib) + `region_id`, `reporter_name`, `reporter_phone`, `description` (opsional). Mengembalikan `code`.
+- `sendSurvey(...)` → `POST /public/survei` dengan 4 skor + komentar opsional.
+### E.13 `widgets/common.dart` & `widgets/brand.dart`
+ 
+| Widget | Kerja |
+|---|---|
+| `Pill` | Kapsul (radius 999) berisi ikon opsional + label; lebar mengikuti isi. |
+| `RiskPill(score:)` | `Pill` dengan warna & label skala RSI. |
+| `StatusPill(status:)` | `Pill` dari `ReportStatus.from(status)`. |
+| `SectionLabel(text, trailing:)` | Judul bagian KAPITAL, jarak atas 24 / bawah 12. `?trailing` = elemen hanya dimasukkan bila tidak null. |
+| `ErrorView(message, onRetry)` | Ikon + pesan + tombol "Coba lagi". |
+| `EmptyView(title, subtitle)` | Tampilan daftar kosong. |
+| `IconBox` | Ikon di kotak radius 12; ukuran ikon setengah kotak. |
+| `BrandMark(size:)` | Logo perisai di kotak amber; radius & ikon proporsional terhadap `size`. |
+ 
+### E.14 `screens/splash_screen.dart`
+ 
+`_check()` memanggil `me()` lalu `pushReplacementNamed` ke `/login` atau `/home`. `DioException` 401/403 → `/login`; error koneksi → pesan + "Coba lagi" + "Ke layar Masuk". `if (!mounted) return;` setelah setiap `await`.
+ 
+### E.15 `screens/login_screen.dart`
+ 
+- State: `_form`, controller login & password, `_loading`, `_obscure`, `_error`.
+- `_submit()`: validasi → tutup keyboard → loading → `AuthService.login` → `/home`; gagal → `_error = ApiClient.errorMessage(e)`; `finally` mematikan loading.
+- Tampilan: header navy + `BrandMark`, sheet abu radius atas 24, field dengan `autofillHints`, kotak error pola proyek (`#FDE7E5` / `#8E1B12`, radius 12), tombol Masuk dengan spinner, tautan "Daftar sekarang", dan tombol merah **Telepon 112** yang tersedia sebelum login.
+### E.16 `screens/daftar_screen.dart`
+ 
+- Memuat desa lewat `MapService.load()`; gagal → `ErrorView`.
+- `_normalPhone(v)`: buang semua non-digit, awalan `62` → `0`. `+62 812-3456-7890` → `081234567890`. Sama dengan normalisasi server.
+- Validasi: nama ≥3, HP `^08[0-9]{8,11}$`, email opsional, desa wajib, sandi ≥8, ulang sandi sama, centang persetujuan.
+- Dropdown memakai `key: ValueKey('region-${_regions.length}')` agar dibangun ulang setelah data desa datang.
+- Sukses → `pushNamedAndRemoveUntil('/home', (_) => false)` sehingga back tidak kembali ke form.
+### E.17 `screens/home_shell.dart`
+ 
+```dart
+void _goTo(int i) {
+  if (i == 2) {
+    Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const SosKonfirmasiScreen()));
+    return;
+  }
+  setState(() => _index = i);
+  if (i == 3) _laporanKey.currentState?.reload();
+}
+```
+- Tab SOS bukan tab sungguhan; ia membuka layar penuh dan `_index` tidak berubah.
+- Tab Laporan memanggil `reload()` lewat `GlobalKey` (karena itu kelas state-nya publik: `StatusLaporanScreenState`).
+- `IndexedStack` menjaga semua tab tetap hidup (scroll, zoom peta, data tidak hilang). Slot SOS diisi `SizedBox.shrink()`.
+- Tombol SOS di navigasi berupa kapsul merah bertuliskan "SOS".
+### E.18 `screens/beranda_screen.dart`
+ 
+- `const kAmbangPeringatan = 65;` — dipakai juga di Notifikasi.
+- `_reports` Future disimpan di state; `_refresh()` memuat ulang laporan publik **dan** `me()`.
+- `ValueListenableBuilder` pada `AuthService.user` + `CustomScrollView`.
+- Widget privat: `_Header` (salam + desa + tombol notifikasi), `_RsiCard` (skor besar + progress, ketuk → tab Peta), `_WarningBanner` (≥65), `_SosCard`, `_Shortcut` (Buat Laporan, Peta, Status, 112), `_ReportTile` (maks. 8 kejadian terkini).
+### E.19 `screens/peta_screen.dart`
+ 
+**Lapisan peta (urutan bawah → atas):**
+1. `TileLayer` OpenStreetMap (`userAgentPackageName` wajib).
+2. `PolygonLayer` desa (hanya yang punya ≥3 titik):
+   ```dart
+   color: r.darurat
+       ? SkkwColors.sos.withValues(alpha: 0.5)
+       : SkkwColors.riskColor(r.riskScore).withValues(alpha: 0.32),
+   borderColor: r.darurat ? SkkwColors.sos : r.id == myRegionId ? SkkwColors.navy900 : Colors.white,
+   borderStrokeWidth: r.darurat ? 3.5 : (r.id == myRegionId ? 3 : 2),
+   ```
+   Desa darurat selalu merah dan paling tebal, mengalahkan warna RSI dan penanda desa pengguna.
+3. `MarkerLayer` fasilitas umum (bisa disembunyikan lewat tombol layer).
+4. `MarkerLayer` label desa: `_RegionLabel` menampilkan "⚠ Nama" bila darurat, selain itu "Nama · skor".
+5. Atribusi "© OpenStreetMap contributors".
+**Overlay `Stack`:**
+- `_BannerDarurat` di atas: "Area darurat (24 jam terakhir)" + daftar nama desa. Hanya muncul bila ada desa darurat.
+- `_Legend` di kiri bawah: 4 tingkat RSI + "Darurat (24 jam)".
+- Dua FAB kecil di kanan bawah: kembali ke Ngemplak dan lokasi saya; masing-masing punya `heroTag` unik.
+**Fungsi:** `_reload()` (abaikan cache), `_myLocation()`, `_openRegion(r)` (geser ke desa + `_RegionSheet`), `_showLandmark(l)`.
+ 
+**`_RegionSheet`:** nama desa + `RiskPill`, kotak merah "⚠ DARURAT — 2 kejadian darurat & 1 SOS aktif (24 jam terakhir)" bila darurat (daftar dibangun dengan *collection if* lalu `join(' & ')`), skor besar, progress bar, faktor dominan, tombol petunjuk arah.
+ 
+**`_LandmarkIcon.style(category)`** memetakan kata kunci kategori ke pasangan (ikon, warna): polisi/polsek, damkar, rumah sakit/puskesmas, sekolah, masjid, kantor desa, lainnya.
+ 
+### E.20 `screens/buat_laporan_screen.dart` (versi terbaru)
+ 
+**State utama:**
+```dart
+static const _urgensi = ['Darurat', 'Normal'];        // "Segera" dihapus (9 Okt)
+String _urgency = 'Normal';
+bool _diWilayahNgemplak = true;                       // jawaban pertanyaan wilayah
+int? _regionId;                                       // hanya dipakai bila "Tidak"
+final _alamat = TextEditingController();              // alamat manual bila "Tidak"
+double? _lat, _lng;
+static const _maxFoto = 5;
+static const _maxBytes = 4 * 1024 * 1024;
+final List<({XFile file, Uint8List bytes})> _photos = [];
+```
+Batas foto mengikuti validasi backend (`photos max:5`, `photos.* max:4096` KB). `_photos` berisi *record*: `file` untuk dikirim, `bytes` untuk thumbnail.
+ 
+**`initState`:** `_loadRegions()` dan `_getLocation()` berjalan bersamaan, sehingga GPS sudah dicari selagi form diisi. Desa tempat tinggal **tidak** dipakai otomatis, karena lokasi kejadian bisa berbeda dari rumah pelapor.
+ 
+**`_getLocation()`:** `ambilLokasi(izinkanPosisiTerakhir: false)` — tidak memakai posisi lama yang bisa salah wilayah.
+ 
+**Foto:** `_pilihSumberFoto()` membuka bottom sheet kamera/galeri yang mengembalikan `ImageSource` lewat `Navigator.pop(ctx, nilai)`. `_ambilFoto(source)`:
+- galeri dengan sisa slot >1 → `pickMultiImage(limit: sisa)`, selain itu `pickImage`;
+- diperkecil `maxWidth/maxHeight 1920`, `imageQuality 80` (biasanya jadi ±300–800 KB);
+- `[?f]` → list kosong bila pengguna membatalkan;
+- foto >4 MB dilewati dan dilaporkan lewat snackbar.
+**`_submit()` langkah demi langkah:**
+1. Jenis kejadian wajib dipilih (dicek manual karena `_SelectTile` bukan `FormField`).
+2. `validate()` form: judul ≥5, kronologi ≥10, dan bila "Tidak": alamat ≥10 + desa dipilih.
+3. Bila "Ya" tapi GPS belum didapat → snackbar "Ambil ulang lokasi atau pilih Tidak".
+4. Bila "Ya" → cek awal di aplikasi:
+   ```dart
+   final titik = LatLng(_lat!, _lng!);
+   final didalam = _regions.any((r) => titikDalamPoligon(titik, r.boundary));
+   ```
+   Di luar semua poligon desa → snackbar berisi koordinat yang terbaca, agar pengguna tahu GPS-nya meleset. Server tetap memvalidasi ulang.
+5. Menentukan data kirim:
+   ```dart
+   final region = _diWilayahNgemplak ? null : _regions.firstWhere((r) => r.id == _regionId);
+   final regionName = region?.name ?? 'Kecamatan Ngemplak';
+   final body = '[Urgensi: $_urgency] ${_body.text.trim()}';
+   ```
+   Urgensi disisipkan ke awal kronologi karena backend belum punya kolom urgensi. Kronologi dibatasi 1950 agar total tetap ≤2000 karakter.
+6. `ReportService.submit(...)`: koordinat hanya dikirim bila "Ya", alamat hanya bila "Tidak", nama `null` bila anonim, foto `[for (final p in _photos) p.file]`.
+7. Sukses → `pushReplacement` ke `LaporanTerkirimScreen` (form dibuang agar tidak terkirim ganda).
+**Susunan form:** Jenis kejadian (grid 2 kolom `_SelectTile`) → Tingkat urgensi (2 `ChoiceChip`) → Detail laporan (judul, kronologi) → Foto bukti (`_FotoThumb` + `_TambahFotoTile`, hitungan `2/5`) → Lokasi kejadian (kartu pertanyaan Ya/Tidak; Ya = koordinat GPS + "Ambil ulang lokasi"; Tidak = field alamat + dropdown desa) → Identitas (switch anonim) → tombol Kirim Laporan → catatan SOS/112.
+ 
+Tombol Kirim nonaktif saat mengirim, atau saat memilih "Tidak" tetapi daftar desa belum termuat.
+ 
+### E.21 `screens/laporan_terkirim_screen.dart`
+ 
+```dart
+String get _estimasi => switch (urgency) {
+  'Darurat' => '± 15 menit',
+  _ => '1×24 jam',
+};
+```
+Menampilkan centang hijau, ID laporan (`SelectableText` mono + tombol salin ke clipboard), ringkasan (judul, jenis, desa, urgensi, estimasi), dan tombol Kembali. Desa "Kecamatan Ngemplak" tampil bila laporan memakai GPS, karena desanya ditentukan server.
+ 
+### E.22 `screens/status_laporan_screen.dart`
+ 
+- `reload()` dua tahap: data lokal tampil instan, lalu `refreshMyReports()` mengganti dengan status terbaru.
+- Tab: Semua, Terkirim, Diproses, Selesai, masing-masing dengan jumlah.
+- `_lacak()`: dialog input kode → `addByCode` → `reload`.
+- `_buat()`: `await push(BuatLaporan)` lalu `reload()`.
+- `_ReportCard` + `_Timeline` (Terkirim → Diproses → Selesai); laporan ditolak menampilkan teks penolakan.
+- Daftar kosong tetap di dalam `ListView` agar tarik-untuk-muat-ulang berfungsi.
+### E.23 `screens/sos_konfirmasi_screen.dart`
+ 
+- Mesin status `enum _Phase { countdown, sending, failed }`.
+- `_start()`: batalkan timer lama, set `_left = 3`, getar kuat, lalu `Timer.periodic` 1 detik; saat `_left <= 1` → `_send()`, selain itu getar sedang dan kurangi.
+- `_pick(jenis)`: mengganti jenis saat hitung mundur mengulang dari 3 detik, supaya SOS tidak terkirim dengan jenis yang salah.
+- `_send()`: ambil GPS saat itu → `SosService.send` (desa, nama, HP pengguna ikut dikirim agar petugas bisa menelepon balik) → `pushReplacement` ke `SosAktifScreen`. Gagal → fase `failed` + pesan.
+- `dispose()` membatalkan timer agar SOS tidak terkirim setelah layar ditutup.
+- `_Dial`: angka besar + cincin `TweenAnimationBuilder` dengan `key: ValueKey(left)` agar animasi diulang setiap detik.
+### E.24 `screens/sos_aktif_screen.dart`
+ 
+- Stopwatch dihitung dari `DateTime.now().difference(sentAt)`, jadi tetap akurat walau timer tertunda; tampil `mm:ss` font mono.
+- `PopScope(canPop: false)` memblokir tombol back dan menggantinya dengan dialog konfirmasi tutup.
+- Isi: header "● SOS AKTIF", lokasi terkirim + buka Google Maps, 3 langkah respons petugas (instansi Damkar untuk kebakaran/bencana, selain itu Polsek; langkah masih statis), arahan keselamatan, tombol 112.
+### E.25 `screens/notifikasi_screen.dart`
+ 
+Backend belum punya endpoint notifikasi, jadi isinya disusun di aplikasi:
+- **Peringatan dini:** bila skor RSI desa pengguna ≥ `kAmbangPeringatan` (65) → kartu amber + 4 saran tindakan; selain itu "Tidak ada peringatan aktif".
+- **Update laporan:** daftar dari `refreshMyReports()`.
+### E.26 `screens/profil_screen.dart`
+ 
+- `WidgetsBindingObserver`: saat aplikasi kembali ke depan (`resumed`), status izin lokasi diperiksa ulang, karena pengguna bisa mengubahnya di Pengaturan HP.
+- `_loadPrefs()` (preferensi notifikasi `pref_notif`), `_checkLocation()`, `_toggleLokasi(v)` (minta izin / buka pengaturan), `_logout()` (konfirmasi → `AuthService.logout()` → `/login`).
+- Tampilan: avatar inisial, Nomor HP, Email, Desa + `RiskPill`, switch notifikasi & lokasi, Survei, Tentang aplikasi (menampilkan URL server), tombol Keluar.
+### E.27 `screens/survei_screen.dart`
+ 
+Map `_scores` berisi 4 pertanyaan (urutan map = urutan kirim), masing-masing `Slider` 0–100 per 5 poin. `_submit()` mewajibkan pengguna punya desa, lalu `SosService.sendSurvey(...)`.
+ 
+### E.28 `android/app/build.gradle.kts`
+ 
+```kotlin
+val adbReverse by tasks.registering(Exec::class) {
+    executable(androidComponents.sdkComponents.adb.get().asFile)
+    args("reverse", "tcp:8000", "tcp:8000")
+    ...
+}
+tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy(adbReverse) }
+```
+Setiap build debug selesai, Gradle menjalankan `adb reverse tcp:8000 tcp:8000`. Akibatnya `127.0.0.1:8000` di HP diteruskan ke Laravel di laptop, dan cukup mengetik `flutter run`. Bila kabel dicabut-pasang tanpa build ulang, jalankan `adb reverse tcp:8000 tcp:8000` manual.
+ 
+---
+ 
+## F. Sisi backend Laravel yang berhubungan
+ 
+Lokasi: `C:\Aplikasi_SKKW\skkw-ngemplak`.
+ 
+### F.1 Route (`routes/api.php`)
+ 
+```php
+Route::prefix('public')->middleware('throttle:30,1')->group(function () {
+    Route::get('/peta', ...);                       // data peta + status darurat
+    Route::get('/laporan', ...);                    // feed laporan publik
+    Route::post('/laporan', ...)->middleware('throttle:10,1');
+    Route::get('/laporan/lacak/{kode}', ...);
+    Route::post('/sos', ...)->middleware('throttle:10,1');
+    Route::post('/survei', ...)->middleware('throttle:10,1');
+});
+ 
+Route::prefix('v1')->group(function () {
+    Route::post('/login', ...)->middleware('throttle:10,1');
+    Route::post('/register', ...)->middleware('throttle:5,1');
+    Route::middleware(['auth:sanctum', 'role:masyarakat'])->group(function () {
+        Route::get('/me', ...);
+        Route::post('/logout', ...);
+    });
+});
+```
+`role:masyarakat` membuat akun admin tidak bisa masuk lewat aplikasi warga (403).
+ 
+### F.2 `WilayahService`
+ 
+- Membaca `database/data/ngemplak_boundaries.json` (batas Kecamatan Ngemplak + 12 desa dari OpenStreetMap relation 9678191, format `[lat, lng]`).
+- `inKecamatan(lat, lng)` → titik di dalam kecamatan?
+- `desaAt(lat, lng)` → nama desa tempat titik berada, atau `null`.
+- `bounds()` → kotak batas untuk peta.
+- `inRing()` → *ray casting*, sama persis dengan `titikDalamPoligon` di Flutter.
+### F.3 Rule `DalamKecamatanNgemplak`
+ 
+Dipasang pada field `latitude` dan membaca `longitude` dari request yang sama. Menolak titik di luar kecamatan, kecuali `config('wilayah.validasi_lokasi')` false (`WILAYAH_VALIDASI_LOKASI` di `.env`).
+ 
+### F.4 `PublicApiController::storeLaporan`
+ 
+1. Baca `di_wilayah_ngemplak`: menerima `ya/tidak`, `true/false`, `1/0`; kosong dianggap `ya` (kompatibel dengan aplikasi versi lama).
+2. **Ya:** `latitude`/`longitude` wajib dan harus di dalam Ngemplak; `region_id` diambil dari `desaAt()` GPS (lebih akurat daripada pilihan manual).
+3. **Tidak:** `address` (10–255 karakter) dan `region_id` wajib; GPS tidak dipakai sebagai lokasi kejadian; `alamat_manual = true`.
+4. Validasi umum: `title` ≤150, `body` ≤2000, `photos` ≤5, `photos.*` jpg/png/webp ≤4 MB.
+5. Foto disimpan `store('laporan', 'public')` (butuh `php artisan storage:link` agar bisa dibuka di web admin).
+6. Sentimen & prioritas dihitung `AiService`, lalu `CommunityReport` dibuat dan `tracking_code` dikembalikan (201).
+### F.5 `storeSos`
+ 
+Validasi kategori `kriminal|kebakaran|bencana|medis|lainnya` + aturan lokasi Ngemplak. Desa ditentukan dari GPS, `primary_role` dari kategori (Polsek/Damkar), status awal `masuk`. Mengembalikan `code`.
+ 
+### F.6 `StatusDaruratService` & `peta()`
+ 
+- `daruratPerDesa()`: desa berstatus darurat bila dalam **24 jam** terakhir ada kejadian `severity = tinggi` yang belum selesai, atau SOS yang statusnya bukan `selesai`/`palsu`.
+- Desa dihitung dari **lokasi titik**, bukan pilihan desa pelapor. Laporan beralamat manual memakai desa yang dipilih. Titik tanpa koordinat atau di luar Ngemplak tidak mewarnai desa mana pun.
+- Dipakai bersama peta web admin (`PetaWilayahController`) dan peta publik, sehingga keduanya menandai desa yang sama.
+- `peta()` menambahkan `darurat: {kejadian, sos}` (atau `null`) ke setiap desa, plus batas kecamatan. Hanya jumlah yang dikirim, tanpa koordinat atau data pelapor.
+---
+ 
+## G. Ringkasan endpoint, penyimpanan lokal, dan test
+ 
+### Endpoint
+ 
+| Method | Endpoint | Auth | Service Flutter | Layar |
+|---|---|---|---|---|
+| POST | `/v1/login` | – | `AuthService.login` | Masuk |
+| POST | `/v1/register` | – | `AuthService.register` | Daftar |
+| GET | `/v1/me` | Bearer | `AuthService.me` | Splash, Beranda |
+| POST | `/v1/logout` | Bearer | `AuthService.logout` | Profil |
+| GET | `/public/peta` | – | `MapService.load` | Peta, Daftar, Buat Laporan |
+| GET | `/public/laporan` | – | `ReportService.publicReports` | Beranda |
+| POST | `/public/laporan` (multipart) | – | `ReportService.submit` | Buat Laporan |
+| GET | `/public/laporan/lacak/{kode}` | – | `ReportService.track` | Status Laporan, Notifikasi |
+| POST | `/public/sos` | – | `SosService.send` | SOS Konfirmasi |
+| POST | `/public/survei` | – | `SosService.sendSurvey` | Survei |
+ 
+### Contoh respons `/public/peta` (dipotong)
+ 
+```json
+{
+  "regions": [
+    {
+      "id": 3, "name": "Donohudan", "latitude": "-7.5310", "longitude": "110.7580",
+      "boundary": [[-7.52, 110.75], [-7.53, 110.76], [-7.54, 110.75]],
+      "risk_score": 72, "risk_status": "TINGGI", "dominant_issue": "Kriminalitas",
+      "darurat": {"kejadian": 1, "sos": 0}
+    }
+  ],
+  "landmarks": [{"name": "Polsek Ngemplak", "category": "Polsek", "latitude": "...", "longitude": "..."}],
+  "kecamatan": {"boundary": [[...]], "bounds": [[minLat, minLng], [maxLat, maxLng]]}
+}
+```
+ 
+### Penyimpanan lokal (`flutter_secure_storage`)
+ 
+| Key | Isi | Ditulis | Dibaca |
+|---|---|---|---|
+| `token` | Token Sanctum | `AuthService._saveSession` | Interceptor `ApiClient`, `hasToken` |
+| `my_reports` | JSON array `MyReport` | `ReportService._writeAll` | `ReportService.myReports` |
+| `pref_notif` | `"true"`/`"false"` | `ProfilScreen` | `ProfilScreen._loadPrefs` |
+ 
+### Test
+ 
+| File | Test |
+|---|---|
+| `test/widget_test.dart` | Skala RSI di batas 40/65/85; `Region.fromJson` (boundary `[lat, lng]`, angka berbentuk string); pemetaan status laporan. |
+| `test/wilayah_test.dart` | Titik pusat Ngemplak di dalam poligon; titik Boyolali kota di luar poligon. |
+ 
+### Pola kode yang berulang
+ 
+| Pola | Alasan |
+|---|---|
+| `if (!mounted) return;` setelah `await` | Layar bisa sudah ditutup selama menunggu. |
+| `onPressed: _loading ? null : _submit` + spinner 22×22 | Mencegah tombol ditekan dua kali. |
+| `try / catch / finally` | `finally` selalu mematikan status memuat. |
+| `e is String ? e : ApiClient.errorMessage(e)` | String = pesan siap tampil; selain itu diterjemahkan. |
+| `push` / `pushReplacement` / `pushNamedAndRemoveUntil` | Kembali normal / ganti layar / hapus seluruh riwayat. |
+| Future disimpan di state | Agar request tidak diulang setiap `build`. |
+| Fitur Dart 3: record, destructuring, switch expression, `'key': ?value`, `[?f]` | Kode ringkas dan aman terhadap null. |
+ 
+---
+ 
+## H. Catatan & pekerjaan lanjutan
+ 
+### Fitur yang masih sementara (menunggu backend)
+ 
+| Fitur | Cara sementara | Yang dibutuhkan |
+|---|---|---|
+| Laporan Saya | Kode lacak disimpan di HP; hilang bila aplikasi dihapus | `GET /v1/laporan/saya` + laporan terikat `user_id` |
+| Urgensi | Disisipkan `[Urgensi: …]` di awal kronologi | Kolom `urgency` |
+| Notifikasi | Disusun dari RSI + status laporan | `GET /v1/notifikasi` + push notification (FCM) |
+| Langkah respons SOS Aktif | Statis | `GET /public/sos/{code}` yang di-polling |
+ 
+### Hal yang perlu diingat saat menguji
+ 
+- GPS di laptop/Chrome berasal dari Wi-Fi/IP dan bisa meleset kilometer. Uji fitur "Ya, saya di Ngemplak" dengan HP asli di tempat terbuka.
+- `WILAYAH_VALIDASI_LOKASI=false` hanya untuk pengujian; kembalikan ke `true`.
+- Foto di web admin butuh `php artisan storage:link`.
+- Firebase Hosting tidak bisa menjalankan Laravel/MySQL. Untuk pemakaian tanpa laptop, backend perlu hosting PHP/VPS dengan HTTPS, lalu APK dibangun dengan `--dart-define=API_URL=https://…/api`.
+### Saran perbaikan kode
+ 
+1. `refreshMyReports()` melacak satu per satu; pakai `Future.wait` agar paralel.
+2. `splash_screen.dart` hanya menangkap `DioException`; tambahkan `catch` umum agar spinner tidak berputar selamanya.
+3. Cache `MapService` tidak kedaluwarsa; status darurat di peta baru berubah setelah tombol muat ulang ditekan. Pertimbangkan masa berlaku cache beberapa menit.
+4. Masih ada warna mentah (`Color(0xFF8E1B12)`, `Color(0xFFDDF3E6)`, `Color(0xFF14532D)`) dan `TextStyle(fontSize: …)` langsung di beberapa layar; sebaiknya dijadikan token di `SkkwColors` / `textTheme` sesuai [CLAUDE.md](../CLAUDE.md).
+5. `sendSurvey` sebaiknya dipindah ke `SurveyService`, dan skor survei dikirim dengan key eksplisit, bukan berdasarkan posisi.
+6. Tambah test untuk `ApiClient.errorMessage`, `_normalPhone`, `MyReport.toJson/fromJson`, dan `waktuRelatif`.

@@ -1,0 +1,22 @@
+{
+  "crs": "EPSG:4326",
+  "faktor": [
+    "jarak",
+    "elevasi"
+  ],
+  "bobot": [
+    0.6667,
+    0.3333
+  ],
+  "bounds": [
+    [
+      -7.543646,
+      110.701572
+    ],
+    [
+      -7.472331,
+      110.824923
+    ]
+  ],
+  "keterangan": "bounds format Leaflet [[lat_selatan, lng_barat], [lat_utara, lng_timur]]"
+}
